@@ -161,6 +161,7 @@ export async function sendQuoteProposal(quote: Quote): Promise<MailResult> {
   const until = proposal.validUntil ? formatValidUntil(proposal.validUntil) : ''
   const validity = until ? `Puedes aceptarla hasta el ${until}.` : ''
   const message = proposal.message.trim()
+  const { contact } = await getSettings()
 
   return sendMail({
     to: quote.email,
@@ -187,11 +188,11 @@ export async function sendQuoteProposal(quote: Quote): Promise<MailResult> {
       '',
       'Si quieres cambiar algo, responde a este email y ajustamos la propuesta.',
       '',
-      `${site.name} · ${site.contact.email}`,
+      [site.name, contact.email].filter(Boolean).join(' · '),
     ]
       .filter((l) => l !== '')
       .join('\n'),
-    replyTo: site.contact.email || undefined,
+    replyTo: contact.email || undefined,
   })
 }
 

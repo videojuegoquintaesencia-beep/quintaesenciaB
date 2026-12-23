@@ -5,10 +5,9 @@
  */
 import 'server-only'
 import { z } from 'zod'
-import { site } from '@/config/site'
 import { consentsSchema, orderPagePath, recordConsents } from './checkout'
 import { emptyDesign } from './design'
-import { provinceFromPostalCode } from './es-provinces'
+import { provinceFromPostalCode, type DeliveryRules } from './es-provinces'
 import { isPostalCodeDeliverable } from './pricing'
 import { isProposalExpired, type Proposal } from './proposal'
 import { catalogProduct, type Catalog } from './settings-schema'
@@ -25,15 +24,21 @@ import {
   type PaymentProvider,
 } from './orders'
 import { getQuote, linkQuoteOrder, type Quote } from './quotes'
-import { addressSchema, customerSchema, fieldErrors } from './validators'
+import { addressSchemaFor, customerSchema, fieldErrors } from './validators'
 
-/** Cuerpo de POST /api/quotes/[id]/accept (sin el token, que se comprueba antes). */
-export const quoteAcceptSchema = z.object({
-  customer: customerSchema,
-  shipping: addressSchema,
-  note: z.string().trim().max(500, 'Máximo 500 caracteres').optional(),
-  consents: consentsSchema,
-})
+/**
+ * Cuerpo de POST /api/quotes/[id]/accept (sin el token, que se comprueba antes). La dirección se valida con las zonas
+ * de envío efectivas (editables en el panel), igual que en el checkout.
+ */
+const quoteAcceptSchemaFor = (rules: DeliveryRules) =>
+  z.object({
+    customer: customerSchema,
+    shipping: addressSchemaFor(rules),
+    note: z.string().trim().max(500, 'Máximo 500 caracteres').optional(),
+    consents: consentsSchema,
+    /** `updatedAt` de la propuesta que el cliente tiene delante: si la dueña la ha retocado, no se acepta a ciegas. */
+    proposalVersion: z.string().max(40).optional(),
+  })
 
 /** Pedido vinculado al presupuesto (cualquiera que sea su estado), o null si aún no lo hay. */
 export async function loadQuoteOrder(quote: Pick<Quote, 'orderId'>): Promise<Order | null> {
@@ -133,7 +138,7 @@ export async function resumeAcceptedOrder(order: Order, mode: PaymentMode): Prom
     return fail(
       409,
       'provider_changed',
-      `El método de pago ha cambiado desde que aceptaste la propuesta. Escríbenos a ${site.contact.email} y lo resolvemos.`,
+      'El método de pago ha cambiado desde que aceptaste la propuesta y no se puede continuar desde aquí.',
     )
   }
   return startPayment(order, mode, true)
@@ -155,14 +160,21 @@ export async function acceptProposal(
   const proposal = quote.proposal
   if (!proposal) return fail(404, 'not_found', 'Propuesta no encontrada.')
   if (isProposalExpired(proposal)) {
-    return fail(409, 'expired', 'Esta propuesta ha caducado. Escríbenos y te enviamos una actualizada.')
+    return fail(409, 'expired', 'Esta propuesta ha caducado y ya no se puede aceptar.')
   }
 
-  const parsed = quoteAcceptSchema.safeParse(raw)
+  const parsed = quoteAcceptSchemaFor(catalog.shipping).safeParse(raw)
   if (!parsed.success) {
     return fail(422, 'validation', parsed.error.issues[0]?.message ?? 'Datos no válidos', { fieldErrors: fieldErrors(parsed.error) })
   }
-  const { customer, note } = parsed.data
+  const { customer, note, proposalVersion } = parsed.data
+  if (proposalVersion !== undefined && proposalVersion !== proposal.updatedAt) {
+    return fail(
+      409,
+      'proposal_changed',
+      'Hemos actualizado esta propuesta mientras la tenías abierta. Revisa las líneas y el total y, si te encaja, vuelve a pulsar el botón de pago.',
+    )
+  }
   // La provincia sale del código postal, como en el checkout; el CP debe estar en zona de reparto.
   const shipping = {
     ...parsed.data.shipping,

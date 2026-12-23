@@ -17,6 +17,7 @@ import { isValidId, newId } from './ids'
 import { addOrderEvent, type NewOrderInput, type Order, type OrderItem, type PaymentProvider } from './orders'
 import { computeCartTotals, priceLine, type LinePrice } from './pricing'
 import { printFileMatchesBox } from './print-file'
+import { formatEUR } from './format'
 import { getCatalog, getSettings } from './settings'
 import { catalogProduct } from './settings-schema'
 import { addressSchemaFor, customerSchema, fieldErrors } from './validators'
@@ -58,6 +59,8 @@ const checkoutSchemaFor = (rules: DeliveryRules) =>
     shipping: addressSchemaFor(rules),
     note: z.string().trim().max(500, 'Máximo 500 caracteres').optional(),
     consents: consentsSchema,
+    /** Total que ve el cliente. Nunca se usa como importe: solo para no cobrar otro si los precios cambiaron. */
+    expectedTotalCents: z.number().int().min(0).optional(),
   })
 
 export type PrepareResult =
@@ -66,7 +69,7 @@ export type PrepareResult =
       ok: false
       status: number
       error: string
-      /** validation | zone | line_invalid | files_expired */
+      /** validation | zone | line_invalid | files_expired | price_changed */
       code: string
       fieldErrors?: Record<string, string>
       /** Ids de las líneas del carrito afectadas. */
@@ -249,6 +252,17 @@ export async function prepareOrder(raw: unknown, provider: PaymentProvider): Pro
     return fail(422, 'zone', 'No enviamos a ese código postal desde la tienda online.', {
       fieldErrors: { 'shipping.postalCode': 'No enviamos a ese código postal desde la tienda online.' },
     })
+
+  // Los precios se editan en el panel: si han cambiado con el checkout abierto, no se cobra un importe que el
+  // cliente no ha visto. Se le avisa y, con el resumen ya actualizado, decide.
+  const { expectedTotalCents } = parsed.data
+  if (expectedTotalCents !== undefined && expectedTotalCents !== totals.totalCents) {
+    return fail(
+      409,
+      'price_changed',
+      `El total de tu pedido ha cambiado mientras lo preparabas: ahora es ${formatEUR(totals.totalCents)}. Revisa el resumen y, si te parece bien, vuelve a pulsar el botón de pago.`,
+    )
+  }
 
   return {
     ok: true,

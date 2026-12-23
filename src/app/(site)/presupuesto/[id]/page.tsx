@@ -8,6 +8,7 @@ import { ProposalSummary } from '@/components/quotes/ProposalSummary'
 import { ButtonLink } from '@/components/ui/Button'
 import { site } from '@/config/site'
 import { orderPagePath } from '@/lib/checkout'
+import { writeToUs } from '@/lib/contact-text'
 import { isValidId } from '@/lib/ids'
 import { paymentMode } from '@/lib/paypal'
 import { formatValidUntil, isProposalExpired } from '@/lib/proposal'
@@ -53,11 +54,13 @@ export default async function ProposalPage({ params, searchParams }: PageProps) 
   const live = order && isLiveQuoteOrder(order) ? order : null
   const paid = live ? live.status !== 'pending_payment' : false
   const expired = !live && isProposalExpired(proposal)
-  const contactEmail = settings.contact.email || site.contact.email
-  const updateHref = mailtoHref(contactEmail, {
+  // Puede estar vacío (la dueña decide qué publica): entonces se remite a la página de contacto.
+  const contactEmail = settings.contact.email
+  const updateMail = mailtoHref(contactEmail, {
     subject: `Actualización del presupuesto ${quote.number}`,
     body: `Hola,\n\nLa propuesta del presupuesto ${quote.number} ha caducado. ¿Podéis enviarme una actualizada?\n\nGracias,\n${quote.name}`,
   })
+  const updateHref = contactEmail ? updateMail : '/contacto'
 
   return (
     <div className="container-pop py-10 sm:py-14">
@@ -120,12 +123,13 @@ export default async function ProposalPage({ params, searchParams }: PageProps) 
                 <Mail size={18} aria-hidden="true" />
                 Pedir una actualización
               </a>
-              <p className="mt-3 text-sm text-ink-soft">O escríbenos a {contactEmail} indicando la referencia {quote.number}.</p>
+              <p className="mt-3 text-sm text-ink-soft">O {writeToUs(contactEmail)} indicando la referencia {quote.number}.</p>
             </section>
           ) : (
             <ProposalAcceptClient
               legalName={settings.business.legalName}
               quoteId={quote.id}
+              proposalVersion={proposal.updatedAt}
               token={t}
               mode={paymentMode()}
               paypalClientId={process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? ''}

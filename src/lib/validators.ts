@@ -97,7 +97,10 @@ export function addressSchemaFor(rules: DeliveryRules) {
     })
 }
 
-/** Dirección con las reglas de envío por defecto (las de código). El checkout usa `addressSchemaFor(catalog.shipping)`. */
+/**
+ * Dirección con las reglas de envío EN CÓDIGO: solo para el tipo `Address` y las pruebas. Para validar una petición usa
+ * siempre `addressSchemaFor(catalog.shipping)`; si no, se ignorarían las zonas que la dueña edita en el panel.
+ */
 export const addressSchema = addressSchemaFor(DEFAULT_CATALOG.shipping)
 export type Address = z.infer<typeof addressSchema>
 

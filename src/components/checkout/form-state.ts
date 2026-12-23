@@ -140,8 +140,10 @@ export function buildCustomerPayload(v: FormValues) {
 }
 
 /** Cuerpo de POST /api/checkout. Solo intenciones: el servidor recalcula todos los importes. */
-export function buildPayload(v: FormValues, lines: CartLine[]) {
+/** `expectedTotalCents`: total que está viendo el cliente (el servidor lo compara, nunca lo cobra tal cual). */
+export function buildPayload(v: FormValues, lines: CartLine[], expectedTotalCents: number) {
   return {
+    expectedTotalCents,
     lines: lines.map((l) => ({
       id: l.id,
       productId: l.productId,

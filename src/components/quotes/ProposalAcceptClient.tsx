@@ -41,8 +41,11 @@ export function ProposalAcceptClient({
   resume,
   contactEmail,
   legalName,
+  proposalVersion,
 }: {
   quoteId: string
+  /** Versión (`updatedAt`) de la propuesta que se está mostrando. */
+  proposalVersion: string
   token: string
   mode: PaymentMode
   paypalClientId: string
@@ -127,7 +130,7 @@ export function ProposalAcceptClient({
       createServerOrder: async () => {
         const res = await postJson<{ orderId: string; paypalOrderId?: string }>(
           `/api/quotes/${quoteId}/accept`,
-          resume ? { token } : { token, ...buildCustomerPayload(valuesRef.current) },
+          resume ? { token } : { token, proposalVersion, ...buildCustomerPayload(valuesRef.current) },
         )
         if (res.ok) return res.data
         setFailure(res.failure)
@@ -136,14 +139,15 @@ export function ProposalAcceptClient({
           focusFirstError()
         }
         // Pagada desde otra pestaña o dispositivo: al refrescar, la página pasa a enseñar el pedido ya aceptado.
-        if (res.failure.code === 'already_paid') router.refresh()
+        // Y si la dueña la ha retocado, llegan las líneas y el total nuevos.
+        if (res.failure.code === 'already_paid' || res.failure.code === 'proposal_changed') router.refresh()
         throw new CheckoutError(res.failure)
       },
       onPaid: (redirect) => router.push(redirect),
       onFailure: (f) => setFailure(f),
       onNotice: (m) => setNotice(m),
     }),
-    [processing, resume, quoteId, token, router, focusFirstError, rules],
+    [processing, resume, quoteId, token, proposalVersion, router, focusFirstError, rules],
   )
 
   return (
@@ -175,7 +179,7 @@ export function ProposalAcceptClient({
             {(failure.code === 'zone' || failure.code === 'expired' || failure.code === 'provider_changed') && (
               <>
                 {' '}
-                <a href={`mailto:${contactEmail}`} className="underline">
+                <a href={contactEmail ? `mailto:${contactEmail}` : '/contacto'} className="underline">
                   Escríbenos
                 </a>
                 .

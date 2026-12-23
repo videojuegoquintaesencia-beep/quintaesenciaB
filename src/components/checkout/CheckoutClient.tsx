@@ -85,11 +85,21 @@ export function CheckoutClient({
     })
   }, [])
 
+  const cp = normalizePostalCode(values.postalCode)
+  const postalCodeKnown = isValidSpanishPostalCode(cp)
+  const totals = computeCartTotals(
+    priced.map((p) => p.price?.totalCents ?? 0),
+    postalCodeKnown ? cp : undefined,
+    rules,
+  )
+
   const valuesRef = useRef(values)
   const linesRef = useRef(lines)
+  const totalRef = useRef(totals.totalCents)
   useEffect(() => {
     valuesRef.current = values
     linesRef.current = lines
+    totalRef.current = totals.totalCents
   })
 
   const bridge: PaymentBridge = useMemo(
@@ -111,7 +121,7 @@ export function CheckoutClient({
       createServerOrder: async () => {
         const res = await postJson<{ orderId: string; paypalOrderId?: string }>(
           '/api/checkout',
-          buildPayload(valuesRef.current, linesRef.current),
+          buildPayload(valuesRef.current, linesRef.current, totalRef.current),
         )
         if (res.ok) return res.data
         setFailure(res.failure)
@@ -119,6 +129,8 @@ export function CheckoutClient({
           setServerErrors(mapServerErrors(res.failure.fieldErrors))
           focusFirstError()
         }
+        // Precios nuevos en el panel: al refrescar llega el catálogo vigente y el resumen enseña el total actual.
+        if (res.failure.code === 'price_changed') router.refresh()
         throw new CheckoutError(res.failure)
       },
       onPaid: (redirect) => {
@@ -139,13 +151,6 @@ export function CheckoutClient({
   }
   if (lines.length === 0) return finished ? null : <EmptyCart />
 
-  const cp = normalizePostalCode(values.postalCode)
-  const postalCodeKnown = isValidSpanishPostalCode(cp)
-  const totals = computeCartTotals(
-    priced.map((p) => p.price?.totalCents ?? 0),
-    postalCodeKnown ? cp : undefined,
-    rules,
-  )
   const badLines = priced.filter((p) => p.error || failure?.lineIds?.includes(p.line.id))
 
   return (

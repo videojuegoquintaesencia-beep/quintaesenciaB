@@ -253,6 +253,7 @@ export async function sendInvoiceEmail(order: Order, record: InvoiceRecord): Pro
   const what = rect ? 'factura rectificativa' : 'factura'
   const url = invoiceUrl(order, doc.kind)
   const demo = doc.payment.demo
+  const { contact } = await getSettings()
   const demoHtml = demo
     ? `<p style="margin:0 0 12px;background:#fff0bd;border:2px solid #1b1340;border-radius:12px;padding:10px 14px;font-weight:700">Pedido de demostración: esta factura no tiene validez.</p>`
     : ''
@@ -277,7 +278,7 @@ export async function sendInvoiceEmail(order: Order, record: InvoiceRecord): Pro
     rect ? `Anula la factura ${record.invoice.number}. ${rect.rectifies?.reason ?? ''}\nFactura anulada: ${invoiceUrl(order, 'invoice')}` : '',
     `\nVer, imprimir o guardar en PDF: ${url}`,
     'El enlace es personal: no lo compartas.',
-    `Dudas: ${site.contact.email}`,
+    contact.email ? `Dudas: ${contact.email}` : '',
   ]
     .filter((l) => l !== '')
     .join('\n')
@@ -286,7 +287,7 @@ export async function sendInvoiceEmail(order: Order, record: InvoiceRecord): Pro
     subject: `${rect ? 'Factura rectificativa' : 'Factura'} ${doc.number} del pedido ${order.number} — ${site.name}`,
     html,
     text,
-    replyTo: site.contact.email || undefined,
+    replyTo: contact.email || undefined,
   })
 }
 
