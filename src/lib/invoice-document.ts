@@ -13,7 +13,8 @@
  * céntimos: el documento fiscal es la factura.)
  */
 import { site } from '@/config/site'
-import { formatEUR } from './format'
+import { formatEUR, formatNumber } from './format'
+import { isQuoteItem, orderItemTitle, quoteLineNote } from './order-items'
 import type { OrderStatus } from './order-status'
 import type { Order, OrderItem } from './orders'
 import type { Settings } from './settings-schema'
@@ -143,19 +144,22 @@ function sizesText(item: OrderItem): string {
     .join(', ')
 }
 
-function itemDetail(item: OrderItem): string | null {
+function itemDetail(item: OrderItem, quoteNumber: string | null): string | null {
   const parts = [
+    // En una línea de presupuesto la descripción es la acordada: el producto del catálogo y la referencia van aquí.
+    isQuoteItem(item) && item.productId !== 'otro' && item.description?.trim() ? item.productName : '',
     sizesText(item),
     item.prints.length ? `Estampado: ${item.prints.map((p) => p.label.toLowerCase()).join(', ')}` : '',
     item.sizeSurchargeCents > 0 ? `Suplemento de talla: ${formatEUR(item.sizeSurchargeCents)} (IVA incl.)` : '',
-    item.discountCents > 0 ? `Descuento por cantidad ${item.discountPct} %: −${formatEUR(item.discountCents)} (IVA incl.)` : '',
+    item.discountCents > 0 ? `Descuento por cantidad ${formatNumber(item.discountPct)} %: −${formatEUR(item.discountCents)} (IVA incl.)` : '',
+    isQuoteItem(item) ? quoteLineNote(quoteNumber) : '',
   ].filter(Boolean)
   return parts.length ? parts.join(' · ') : null
 }
 
 export function buildInvoiceLines(order: Order, vatRate: number): InvoiceLine[] {
   const lines = order.items.map((item) =>
-    line(`${item.productName} · ${item.colorName}`, itemDetail(item), item.quantity, item.totalCents, vatRate),
+    line(orderItemTitle(item), itemDetail(item, order.quoteNumber), item.quantity, item.totalCents, vatRate),
   )
   if (order.shippingCents > 0) lines.push(line('Gastos de envío', null, 1, order.shippingCents, vatRate))
   return lines
