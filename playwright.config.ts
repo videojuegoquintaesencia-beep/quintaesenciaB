@@ -10,6 +10,7 @@ import { defineConfig, devices } from '@playwright/test'
  */
 const PORT = 3107
 const baseURL = `http://localhost:${PORT}`
+const SERIAL = /ajustes\.spec\.ts$/
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -33,8 +34,15 @@ export default defineConfig({
     navigationTimeout: 60_000,
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
-    { name: 'movil', use: { ...devices['Pixel 7'] } },
+    { name: 'chromium', testIgnore: SERIAL, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+    { name: 'movil', testIgnore: SERIAL, use: { ...devices['Pixel 7'] } },
+    // Cambian precios, envíos o contacto de TODA la tienda: van al final y de una en una para no alterar a las demás.
+    {
+      name: 'ajustes',
+      testMatch: SERIAL,
+      dependencies: ['chromium', 'movil'],
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+    },
   ],
   webServer: {
     command: `npx next dev -p ${PORT}`,

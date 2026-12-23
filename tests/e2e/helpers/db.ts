@@ -22,7 +22,7 @@ async function withDb<T>(fn: (db: Client) => Promise<T>): Promise<T> {
 export async function resetDatabase(): Promise<void> {
   await withDb((db) =>
     db.batch(
-      ['DELETE FROM order_events', 'DELETE FROM orders', 'DELETE FROM quotes', 'DELETE FROM files', 'DELETE FROM login_attempts', 'DELETE FROM settings'],
+      ['DELETE FROM order_events', 'DELETE FROM orders', 'DELETE FROM quotes', 'DELETE FROM files', 'DELETE FROM login_attempts', 'DELETE FROM settings', 'DELETE FROM counters'],
       'write',
     ),
   )
@@ -48,4 +48,11 @@ export async function quotesByEmail(email: string): Promise<{ kind: string; stat
     const res = await db.execute({ sql: 'SELECT kind, status, message, products_json FROM quotes WHERE email = ? ORDER BY seq', args: [email] })
     return res.rows.map((r) => ({ kind: String(r.kind), status: String(r.status), message: String(r.message), products: JSON.parse(String(r.products_json)) as string[] }))
   })
+}
+
+/** Id y número ("PR-1004") del último presupuesto pedido con un email. */
+export async function lastQuoteOf(email: string): Promise<{ id: string; number: string }> {
+  const row = await withDb(async (db) => (await db.execute({ sql: `SELECT id, seq FROM quotes WHERE email = ? AND kind = 'quote' ORDER BY seq DESC LIMIT 1`, args: [email] })).rows[0])
+  if (!row) throw new Error(`No hay ningún presupuesto de ${email}`)
+  return { id: String(row.id), number: `PR-${1000 + Number(row.seq)}` }
 }
